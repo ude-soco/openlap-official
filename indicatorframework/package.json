@@ -41,7 +41,7 @@
     "@tiptap/pm": "^3.35.0",
     "@tiptap/react": "^3.35.0",
     "@tiptap/starter-kit": "^3.35.0",
-    "apexcharts": "^8.9.1",
+    "apexcharts": "^8.9.2",
     "axios": "^1.21.1",
     "dayjs": "^1.11.23",
     "indicatorframework": "file:",
