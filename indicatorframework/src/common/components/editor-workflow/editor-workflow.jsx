@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import PropTypes from "prop-types";
 import { Box, Button, Menu, MenuItem, Stack, Tooltip, Typography } from "@mui/material";
 import { alpha } from "@mui/material/styles";
@@ -26,7 +26,13 @@ export default function EditorWorkflow({ steps, current, onStepSelect, disabled 
   const navigation = useEditorNavigation({ steps, current, onStepSelect, disabled, focusOnMount });
   const { rootRef, navRef, currentKey, compact, announcement, select } = navigation;
   const [menu, setMenu] = useState(null);
-  useEffect(() => { if (disabled || !compact) setMenu(null); }, [disabled, compact]);
+  const returnFocus = useRef(null);
+  useEffect(() => {
+    if (disabled || !compact) {
+      returnFocus.current = null;
+      setMenu(null);
+    }
+  }, [disabled, compact]);
   const context = useMemo(() => ({ id }), [id]);
   const index = Math.max(0, steps.findIndex((step) => step.key === currentKey));
   const selected = steps[index];
@@ -34,10 +40,19 @@ export default function EditorWorkflow({ steps, current, onStepSelect, disabled 
     if (!step.locked) setMenu(null);
     select(step.key, event?.nativeEvent);
   };
+  const openMenu = (event) => {
+    returnFocus.current = null;
+    setMenu(event.currentTarget);
+  };
   const cancelMenu = () => {
-    const anchor = menu;
+    returnFocus.current = menu;
     setMenu(null);
-    anchor?.focus({ preventScroll: true });
+  };
+  const restoreMenuFocus = () => {
+    // Restore after the menu's focus trap releases the trigger.
+    const trigger = returnFocus.current;
+    returnFocus.current = null;
+    trigger?.focus({ preventScroll: true });
   };
   const label = (step) => `${step.label}, ${stepStatusText(step)}`;
   return <EditorWorkflowContext.Provider value={context}>
@@ -52,14 +67,14 @@ export default function EditorWorkflow({ steps, current, onStepSelect, disabled 
       })}>
         {compact ? <>
           <Button fullWidth disabled={disabled} aria-current="step" aria-haspopup="menu" aria-expanded={Boolean(menu) && !disabled} aria-controls={menu && !disabled ? `${id}-steps` : undefined}
-            onClick={(event) => setMenu(event.currentTarget)} endIcon={<ExpandMoreIcon />} sx={{ justifyContent: "space-between", gap: 1 }}>
+            onClick={openMenu} endIcon={<ExpandMoreIcon />} sx={{ justifyContent: "space-between", gap: 1 }}>
             <Stack component="span" direction="row" sx={{ gap: 1, alignItems: "center", minWidth: 0 }}>
               <StepIcon step={selected} index={index} selected />
               <Typography component="span" variant="body2" noWrap>{selected?.label} · Step {index + 1} of {steps.length}</Typography>
             </Stack>
           </Button>
           <Menu id={`${id}-steps`} anchorEl={menu} open={Boolean(menu) && !disabled} onClose={cancelMenu} disableRestoreFocus
-            slotProps={{ list: { "aria-label": ariaLabel }, paper: { sx: { maxWidth: "calc(100vw - 32px)", minWidth: "min(260px, calc(100vw - 32px))" } } }}>
+            slotProps={{ transition: { onExited: restoreMenuFocus }, list: { "aria-label": ariaLabel }, paper: { sx: { maxWidth: "calc(100vw - 32px)", minWidth: "min(260px, calc(100vw - 32px))" } } }}>
             {steps.map((step, number) => <MenuItem key={step.key} selected={currentKey === step.key} disabled={disabled}
               aria-disabled={step.locked || disabled || undefined} aria-current={currentKey === step.key ? "step" : undefined}
               aria-controls={step.locked ? undefined : `${id}-${step.key}`} aria-label={step.locked ? `${label(step)}. ${lockedStepHint(steps, step)}` : label(step)}
