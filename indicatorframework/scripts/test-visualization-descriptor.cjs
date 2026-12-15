@@ -114,7 +114,12 @@ function Fixture() {
           params: getVisualizationDefaults(chart, defaultParams), mapping })} />
       <button onClick={() => setOpen((value) => !value)}>{open ? "Close panel" : "Reopen panel"}</button>
       <BasicContext.Provider value={{ visualization, setVisualization, analysis: { analyzedData: columns } }}>
-        {open && <Stack data-testid="customization" sx={{ width: { xs: "100%", md: 340 } }}><ChartCustomizationPanel /></Stack>}
+        {open && (
+          <Stack data-testid="customization" data-chart-id={visualization.selectedType.id}
+            sx={{ width: { xs: "100%", md: 340 } }}>
+            <ChartCustomizationPanel />
+          </Stack>
+        )}
       </BasicContext.Provider>
       <section data-testid="runtime-review"><PluginRuntimeReview manifest={legacyReview ? null : runtimeManifest}
         entries={[{ implementingClass: "org.openlap.fixture.Bar", name: "Reusable bar chart" }, { implementingClass: "org.openlap.fixture.Line", name: "Reusable line chart" }]} /></section>
@@ -354,6 +359,7 @@ async function waitForServer(child) {
     await page.getByRole("button", { name: "Reopen panel", exact: true }).click();
     assert.equal(await panel.getByRole("textbox", { name: "Chart title", exact: true }).inputValue(), "A title");
     await page.evaluate(() => window.__descriptorFixture.isc("pie"));
+    await panel.and(page.locator('[data-chart-id="isc-pie"]')).waitFor();
     await panel.getByRole("switch", { name: "Show legend", exact: true }).waitFor();
     assert.equal(await panel.getByRole("group", { name: "Axes", exact: true }).count(), 0);
     assert.equal(await panel.getByRole("tab", { name: "filters", exact: true }).count(), 0);
