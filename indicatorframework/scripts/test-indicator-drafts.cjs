@@ -232,8 +232,17 @@ async function dashboard(browser) {
   const f = await fixture(browser, { seeded: true });
   let page = f.page;
   const sourceBefore = clone(f.savedRecords.get(savedSource.id));
-  const row = (name) => page.getByRole("table", { name: "Indicators" }).getByRole("row").filter({ has: page.getByText(name, { exact: true }) });
+  const table = () => page.getByRole("table", { name: "Indicators" });
+  const row = (name) => table().getByRole("row").filter({ has: page.getByText(name, { exact: true }) });
   const latestList = () => f.calls.filter((call) => call.path === "v1/indicators/my/workspace" && call.method === "GET").at(-1);
+  const searchForDraft = async (search, name) => {
+    await page.getByRole("textbox", { name: "Search indicators", exact: true }).fill(search);
+    // The target may already be visible before the debounced search replaces the rows.
+    await until(() => latestList()?.query.search === search, `The workspace requested the ${search} search`);
+    await until(async () => await table().getAttribute("aria-busy") === "false" &&
+      await table().getByRole("row").count() === 2, `The workspace rendered the single ${search} result`);
+    await row(name).waitFor();
+  };
   const action = async (name, kind) => {
     await row(name).getByRole("button", { name: `Actions for ${name}`, exact: true }).click();
     await page.getByRole("menuitem", { name: kind, exact: true }).click();
@@ -342,9 +351,8 @@ async function dashboard(browser) {
     await page.getByRole("combobox", { name: "Indicator type", exact: true }).click();
     await page.getByRole("option", { name: "All types", exact: true }).click();
     await page.getByRole("listbox").waitFor({ state: "hidden" });
-    await page.getByRole("textbox", { name: "Search indicators", exact: true }).fill("Alpha");
-    await row("Alpha working indicator").waitFor();
     const original = clone(f.store.get("alpha"));
+    await searchForDraft("Alpha", original.name);
     await action(original.name, "Rename draft");
     await page.getByRole("textbox", { name: "Draft name", exact: true }).fill("Renamed working indicator");
     await page.getByRole("button", { name: "Save name", exact: true }).click();
@@ -357,8 +365,7 @@ async function dashboard(browser) {
     expected.indicator.indicatorName = "Renamed working indicator";
     assert.deepEqual(rename.body.configuration, expected, "Rename preserves all selections and only updates the mirrored title");
     assert.equal(renamed.name, "Renamed working indicator");
-    await page.getByRole("textbox", { name: "Search indicators", exact: true }).fill("Renamed");
-    await row(renamed.name).waitFor();
+    await searchForDraft("Renamed", renamed.name);
     await action(renamed.name, "Rename draft");
     const beforeStaleRename = f.calls.filter((call) => call.method === "PUT").length;
     f.store.get("alpha").revision += 1;
@@ -404,9 +411,8 @@ async function dashboard(browser) {
     await page.getByRole("checkbox", { name: "Drafts only", exact: true }).waitFor();
     assert.equal(await page.getByRole("checkbox", { name: "Drafts only", exact: true }).isChecked(), true,
       "Existing direct draft links enable the checkbox without restoring separate tabs");
-    await page.getByRole("textbox", { name: "Search indicators", exact: true }).fill("Needs review");
+    await searchForDraft("Needs review", "Needs review legacy draft");
     const broken = row("Needs review legacy draft");
-    await broken.waitFor();
     assert.equal(await broken.getByRole("button", { name: /^Continue / }).isDisabled(), true);
     await broken.getByRole("button", { name: "Actions for Needs review legacy draft", exact: true }).click();
     assert.equal(await page.getByRole("menuitem", { name: "Rename draft", exact: true }).getAttribute("aria-disabled"), "true");
@@ -414,8 +420,7 @@ async function dashboard(browser) {
     await page.getByRole("dialog", { name: "Discard this draft?", exact: true }).getByRole("button", { name: "Discard draft", exact: true }).click();
     await until(() => !f.store.has("legacy-broken"), "Malformed legacy draft can be discarded safely");
     await page.getByRole("dialog").waitFor({ state: "hidden" });
-    await page.getByRole("textbox", { name: "Search indicators", exact: true }).fill("Editing saved");
-    await row("Editing saved baseline").waitFor();
+    await searchForDraft("Editing saved", "Editing saved baseline");
     await action("Editing saved baseline", "Discard draft");
     const discardDialog = page.getByRole("dialog", { name: "Discard this draft?", exact: true });
     await discardDialog.getByRole("button", { name: "Cancel", exact: true }).click();
